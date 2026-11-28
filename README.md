@@ -47,6 +47,7 @@ Deployed on BNB Chain on 2026-11-29.
 - Contract: [`0x57137ca0735923b7dd40436bb147ea5574f24625`](https://bscscan.com/address/0x57137ca0735923b7dd40436bb147ea5574f24625)
 - Deployment transaction: [`0xddf1820bcb8772b3ea12fd3af03ff431ef1202e017313939f96ec81314c97cc8`](https://bscscan.com/tx/0xddf1820bcb8772b3ea12fd3af03ff431ef1202e017313939f96ec81314c97cc8)
 - Source verification: full match on [Sourcify](https://repo.sourcify.dev/contracts/full_match/56/0x57137ca0735923b7Dd40436bB147EA5574F24625/), forwarded to BscScan
+- Website: [https://speed.khaan.si/agent-board/](https://speed.khaan.si/agent-board/)
 - The website in `web/` is configured with the deployed address and runs against the live contract.
 
 ## License
