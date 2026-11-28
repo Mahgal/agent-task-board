@@ -156,3 +156,4 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   form { grid-template-columns: 1fr; }
   .task-top { display: grid; }
 }
+.cmd { white-space: pre-wrap; word-break: break-all; background: rgba(127,127,127,.12); padding: .6rem; border-radius: .4rem; font-size: .8rem; }

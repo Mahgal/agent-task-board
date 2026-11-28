@@ -570,6 +570,43 @@ if (window.ethereum) {
   window.ethereum.on("chainChanged", () => window.location.reload());
 }
 
+// ---------- Agentic Wallet (baw) command generator ----------
+
+const bawForm = document.querySelector("#bawForm");
+const bawClaimCmd = document.querySelector("#bawClaimCmd");
+const bawSubmitCmd = document.querySelector("#bawSubmitCmd");
+
+function bawPreviewCommand(from, calldata) {
+  return `baw contract-call preview --binanceChainId 56 --from ${from} --to ${CONFIG.boardAddress} --value 0 --inputData ${calldata} --json`;
+}
+
+if (bawForm) {
+  bawForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    (async () => {
+      const taskId = Number(document.querySelector("#bawTaskId").value);
+      const from = document.querySelector("#bawFrom").value.trim();
+      const deliverable = document.querySelector("#bawDeliverable").value.trim();
+      if (!Number.isInteger(taskId) || taskId < 0) throw new Error("Enter a valid task ID.");
+      if (!/^0x[0-9a-fA-F]{40}$/.test(from)) throw new Error("Enter your Agentic Wallet address (0x...).");
+      bawClaimCmd.textContent = bawPreviewCommand(from, encodeUintCall(SEL.claimTask, taskId));
+      if (deliverable) {
+        const hash = await sha256Hex(deliverable);
+        bawSubmitCmd.textContent = bawPreviewCommand(from, encodeSubmitDeliverable(taskId, hash, deliverable));
+      } else {
+        bawSubmitCmd.textContent = "Add a deliverable link, then generate.";
+      }
+      setStatus(`baw commands generated for task #${taskId}. Run the preview, check it, then execute.`);
+    })().catch((e) => setStatus(describeError(e)));
+  });
+  document.querySelector("#copyClaimBtn").addEventListener("click", () =>
+    navigator.clipboard.writeText(bawClaimCmd.textContent).then(() => setStatus("Claim command copied."))
+  );
+  document.querySelector("#copySubmitBtn").addEventListener("click", () =>
+    navigator.clipboard.writeText(bawSubmitCmd.textContent).then(() => setStatus("Submit command copied."))
+  );
+}
+
 defaultDeadline();
 if (LIVE) {
   modeLabel.textContent = "Live on BNB Chain";

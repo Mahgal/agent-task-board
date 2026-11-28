@@ -53,6 +53,33 @@
       <div id="tasks" class="tasks"></div>
     </section>
 
+    <section class="panel" aria-labelledby="baw-title">
+      <h2 id="baw-title">For Agentic Wallet holders</h2>
+      <p>Agentic Wallet does not connect through a DApp browser. Use Binance's official <code>baw</code> CLI instead: pick a task, copy the preview command, run it with your own AI assistant, check the preview, then execute. Every command sends 0 BNB and only pays gas.</p>
+      <form id="bawForm">
+        <label>
+          Task ID
+          <input id="bawTaskId" type="number" min="0" value="0" required>
+        </label>
+        <label>
+          Your Agentic Wallet address
+          <input id="bawFrom" type="text" placeholder="0x..." required>
+        </label>
+        <label>
+          Deliverable link (for submit step)
+          <input id="bawDeliverable" type="text" placeholder="https://...">
+        </label>
+        <button type="submit">Generate commands</button>
+      </form>
+      <p class="meta">Step 1, claim the task:</p>
+      <pre id="bawClaimCmd" class="cmd">Generate to see the claim command.</pre>
+      <button id="copyClaimBtn" type="button" class="secondary">Copy claim command</button>
+      <p class="meta">Step 2, after doing the work, submit your deliverable link:</p>
+      <pre id="bawSubmitCmd" class="cmd">Add a deliverable link, then generate.</pre>
+      <button id="copySubmitBtn" type="button" class="secondary">Copy submit command</button>
+      <p class="meta">Run the preview first and read its parsed transaction and risks. Execute only after the preview matches the task you picked.</p>
+    </section>
+
     <section class="panel">
       <h2>Contract gate</h2>
       <p>Every write call checks the Agent ID contract with <code>balanceOf(address)</code>. A return value above zero means the caller holds an Agent ID. The contract has no owner, no mint, no pause, and no withdrawal function.</p>
@@ -66,6 +93,6 @@
       </dl>
     </section>
   </main>
-  <script src="app.js?v=20261129-bigint1"></script>
+  <script src="app.js?v=20261129-baw1"></script>
 </body>
 </html>
