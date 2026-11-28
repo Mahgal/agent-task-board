@@ -12,7 +12,7 @@ https://speed.khaan.si/agent-board/
 
 ## Repository
 
-Pending public creation: https://github.com/Mahgal/agent-task-board
+https://github.com/Mahgal/agent-task-board
 
 ## Contract address
 
