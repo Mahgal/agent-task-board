@@ -151,22 +151,61 @@ function encodeSubmitDeliverable(taskId, deliverableHashHex, deliverableURI) {
 
 // ---------- ABI decoding ----------
 
-function hexWords(hex) {
-  const clean = hex.replace(/^0x/, "");
+function normalizeHexData(hex, label = "RPC response") {
+  if (typeof hex !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(hex)) {
+    throw new Error(`${label} was not valid hex data.`);
+  }
+  if (hex === "0x") {
+    throw new Error(`${label} returned no data.`);
+  }
+  return hex;
+}
+
+function hexWords(hex, label = "RPC response") {
+  const clean = normalizeHexData(hex, label).slice(2);
+  if (clean.length < 64 || clean.length % 64 !== 0) {
+    throw new Error(`${label} was truncated.`);
+  }
   const words = [];
-  for (let i = 0; i + 64 <= clean.length; i += 64) words.push(clean.slice(i, i + 64));
+  for (let i = 0; i < clean.length; i += 64) words.push(clean.slice(i, i + 64));
   return words;
 }
 
+function uintFromWord(word, label = "uint256 value") {
+  if (typeof word !== "string" || !/^[0-9a-fA-F]{64}$/.test(word)) {
+    throw new Error(`${label} was not a valid 32-byte word.`);
+  }
+  return BigInt("0x" + word);
+}
+
+function numberFromWord(word, label = "uint256 value") {
+  const value = uintFromWord(word, label);
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(`${label} was too large to display safely.`);
+  }
+  return Number(value);
+}
+
 function decodeUint(hex) {
-  return BigInt("0x" + hexWords(hex)[0]);
+  return uintFromWord(hexWords(hex, "uint256 response")[0], "uint256 response");
 }
 
 function decodeStringAt(hex, byteOffset) {
-  const clean = hex.replace(/^0x/, "");
+  const clean = normalizeHexData(hex, "string response").slice(2);
+  if (!Number.isSafeInteger(byteOffset) || byteOffset < 0) {
+    throw new Error("string response had an invalid offset.");
+  }
   const start = byteOffset * 2;
-  const length = Number(BigInt("0x" + clean.slice(start, start + 64)));
-  const dataHex = clean.slice(start + 64, start + 64 + length * 2);
+  if (start + 64 > clean.length) {
+    throw new Error("string response was truncated.");
+  }
+  const length = numberFromWord(clean.slice(start, start + 64), "string length");
+  const dataStart = start + 64;
+  const dataEnd = dataStart + length * 2;
+  if (dataEnd > clean.length) {
+    throw new Error("string response was truncated.");
+  }
+  const dataHex = clean.slice(dataStart, dataEnd);
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; i++) bytes[i] = parseInt(dataHex.slice(i * 2, i * 2 + 2), 16);
   return new TextDecoder().decode(bytes);
@@ -175,36 +214,82 @@ function decodeStringAt(hex, byteOffset) {
 function decodeTask(id, hex) {
   // A function returning one struct encodes an offset word first; the tuple
   // starts at that offset and string offsets are relative to the tuple start.
-  const words = hexWords(hex);
-  const base = Number(BigInt("0x" + words[0]));
+  const words = hexWords(hex, "task response");
+  const base = numberFromWord(words[0], "task offset");
+  if (base % 32 !== 0) {
+    throw new Error("task response had an invalid tuple offset.");
+  }
   const head = words.slice(base / 32);
+  if (head.length < 9) {
+    throw new Error("task response was truncated.");
+  }
   const addressAt = (w) => "0x" + w.slice(24);
   return {
     id,
     requester: addressAt(head[0]),
     worker: addressAt(head[1]),
     briefHash: "0x" + head[2],
-    briefURI: decodeStringAt(hex, base + Number(BigInt("0x" + head[3]))),
+    briefURI: decodeStringAt(hex, base + numberFromWord(head[3], "brief URI offset")),
     deliverableHash: "0x" + head[4],
-    deliverableURI: decodeStringAt(hex, base + Number(BigInt("0x" + head[5]))),
-    deadline: Number(BigInt("0x" + head[6])),
-    points: Number(BigInt("0x" + head[7])),
-    status: Number(BigInt("0x" + head[8]))
+    deliverableURI: decodeStringAt(hex, base + numberFromWord(head[5], "deliverable URI offset")),
+    deadline: numberFromWord(head[6], "task deadline"),
+    points: numberFromWord(head[7], "task points"),
+    status: numberFromWord(head[8], "task status")
   };
 }
 
 // ---------- chain access ----------
 
-async function rpcCall(method, params) {
-  if (window.ethereum) return window.ethereum.request({ method, params });
+async function publicRpcCall(method, params) {
   const response = await fetch(CONFIG.rpcUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
   });
+  if (!response.ok) throw new Error(`BNB Chain RPC returned HTTP ${response.status}.`);
   const json = await response.json();
   if (json.error) throw new Error(json.error.message || "RPC error");
+  if (!Object.prototype.hasOwnProperty.call(json, "result")) {
+    throw new Error("BNB Chain RPC returned no result.");
+  }
   return json.result;
+}
+
+function isNonEmptyHexData(value) {
+  return typeof value === "string" && /^0x(?:[0-9a-fA-F]{2})+$/.test(value);
+}
+
+async function rpcCall(method, params) {
+  // Read-only calls use the configured BNB Chain RPC first. An injected wallet
+  // may still be on another network before Connect is pressed; asking it for
+  // this contract can return "0x", which is not decodable task data.
+  let publicError;
+  try {
+    const result = await publicRpcCall(method, params);
+    if (method === "eth_call" && !isNonEmptyHexData(result)) {
+      throw new Error("BNB Chain RPC returned no contract data.");
+    }
+    return result;
+  } catch (error) {
+    publicError = error;
+  }
+
+  if (window.ethereum) {
+    try {
+      const chainId = await window.ethereum.request({ method: "eth_chainId" });
+      if (String(chainId).toLowerCase() === CONFIG.chainIdHex) {
+        const result = await window.ethereum.request({ method, params });
+        if (method === "eth_call" && !isNonEmptyHexData(result)) {
+          throw new Error("Wallet RPC returned no contract data.");
+        }
+        return result;
+      }
+    } catch {
+      // Keep the public RPC error: it is the primary read path.
+    }
+  }
+
+  throw publicError;
 }
 
 async function ethCall(to, data) {
@@ -212,7 +297,11 @@ async function ethCall(to, data) {
 }
 
 async function loadLiveTasks() {
-  const total = Number(decodeUint(await ethCall(CONFIG.boardAddress, SEL.totalTasks)));
+  const totalValue = decodeUint(await ethCall(CONFIG.boardAddress, SEL.totalTasks));
+  if (totalValue > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Task count was too large to display safely.");
+  }
+  const total = Number(totalValue);
   const start = Math.max(0, total - CONFIG.maxTasksShown);
   const loaded = [];
   for (let id = total - 1; id >= start; id--) {
@@ -296,7 +385,7 @@ async function sendTx(data, label) {
     const receipt = await rpcCall("eth_getTransactionReceipt", [txHash]);
     if (receipt) {
       if (receipt.status === "0x1") {
-        setStatus(`${label} confirmed in block ${Number(BigInt(receipt.blockNumber))}.`);
+        setStatus(`${label} confirmed in block ${Number(parseRpcQuantity(receipt.blockNumber, "receipt block number"))}.`);
         await loadLiveTasks();
         return;
       }
@@ -305,6 +394,14 @@ async function sendTx(data, label) {
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   setStatus(`Transaction ${txHash} is still pending. Refresh in a moment.`);
+}
+
+function parseRpcQuantity(value, label = "RPC quantity") {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  if (typeof value === "string" && (/^0x[0-9a-fA-F]+$/.test(value) || /^[0-9]+$/.test(value))) {
+    return BigInt(value);
+  }
+  throw new Error(`${label} was not a valid quantity.`);
 }
 
 function describeError(error) {
